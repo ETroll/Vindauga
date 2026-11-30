@@ -1617,15 +1617,27 @@ void RdpSession::sendMouseButtonEvent(QPoint pos, Qt::MouseButton button, bool p
 }
 
 void RdpSession::sendWheelEvent(QPoint pos, int deltaY) {
-    if (!m_impl->context || deltaY == 0)
+    if (!m_impl->context)
         return;
-    UINT16 flags = PTR_FLAGS_WHEEL;
-    if (deltaY < 0)
-        flags |= PTR_FLAGS_WHEEL_NEGATIVE;
-    flags |= static_cast<UINT16>(std::clamp(std::abs(deltaY), 0, 0xFF)) & WheelRotationMask;
-    freerdp_input_send_mouse_event(m_impl->context->input, flags,
-                                   static_cast<UINT16>(std::clamp(pos.x(), 0, 0xFFFF)),
-                                   static_cast<UINT16>(std::clamp(pos.y(), 0, 0xFFFF)));
+    const auto x = static_cast<UINT16>(std::clamp(pos.x(), 0, 0xFFFF));
+    const auto y = static_cast<UINT16>(std::clamp(pos.y(), 0, 0xFFFF));
+    for (const quint16 flags : wheelEventFlags(deltaY))
+        freerdp_input_send_mouse_event(m_impl->context->input, flags, x, y);
+}
+
+QList<quint16> RdpSession::wheelEventFlags(int deltaY) {
+    // The rotation is a 9-bit two's complement number (MS-RDPBCGR 2.2.8.1.1.3.1.1.3)
+    // whose sign bit is PTR_FLAGS_WHEEL_NEGATIVE, so negative values must not be sent as
+    // sign + magnitude. Larger deltas are split so no scroll distance is lost.
+    constexpr int maxStep = 0xFF;
+    QList<quint16> events;
+    while (deltaY != 0) {
+        const int step = std::clamp(deltaY, -maxStep, maxStep);
+        events.append(static_cast<quint16>(PTR_FLAGS_WHEEL
+                                           | (static_cast<quint16>(step) & WheelRotationMask)));
+        deltaY -= step;
+    }
+    return events;
 }
 
 void RdpSession::requestResize(QSize size, qreal scale) {

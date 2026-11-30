@@ -35,6 +35,27 @@ private slots:
         // depending on how tolerant FreeRDP's parser is; both are acceptable.
         Q_UNUSED(session);
     }
+
+    void encodesWheelRotation_data() {
+        QTest::addColumn<int>("deltaY");
+        QTest::addColumn<QList<quint16>>("flags");
+
+        QTest::newRow("zero") << 0 << QList<quint16>{};
+        QTest::newRow("notch up") << 120 << QList<quint16>{0x0278};
+        QTest::newRow("notch down") << -120 << QList<quint16>{0x0388};
+        QTest::newRow("small up") << 15 << QList<quint16>{0x020F};
+        QTest::newRow("small down") << -15 << QList<quint16>{0x03F1};
+        QTest::newRow("max up") << 255 << QList<quint16>{0x02FF};
+        QTest::newRow("max down") << -255 << QList<quint16>{0x0301};
+        QTest::newRow("split up") << 600 << QList<quint16>{0x02FF, 0x02FF, 0x025A};
+        QTest::newRow("split down") << -600 << QList<quint16>{0x0301, 0x0301, 0x03A6};
+    }
+
+    void encodesWheelRotation() {
+        QFETCH(int, deltaY);
+        QFETCH(QList<quint16>, flags);
+        QCOMPARE(RdpSession::wheelEventFlags(deltaY), flags);
+    }
 };
 
 QTEST_MAIN(RdpSessionTest)

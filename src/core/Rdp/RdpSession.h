@@ -67,6 +67,10 @@ public:
     QString gatewayHostname() const;
     bool isArmTransport() const;
 
+    // The pointerFlags of the RDP mouse events that together scroll `deltaY` rotation
+    // units (QWheelEvent::angleDelta() units, positive is up); empty for 0.
+    static QList<quint16> wheelEventFlags(int deltaY);
+
 public slots:
     // Input. Callers invoke these via QMetaObject::invokeMethod(session, functor,
     // Qt::QueuedConnection); they are delivered on the worker thread by the
