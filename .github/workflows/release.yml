@@ -35,9 +35,13 @@ jobs:
       # github-cli: the archlinux:latest CONTAINER replaces the whole runner toolchain,
       # including the gh preinstalled on the ubuntu-latest HOST, so gh must be installed
       # explicitly here.
+      # -uu (allow downgrades): the container image comes from live Arch, so it can hold
+      # newer packages than the mirror above. A plain -Syu keeps those, and installing
+      # anything then fails on dependency conflicts (v1.7.1: the image had openssl 4, the
+      # mirror still 3). -yy refreshes the databases even if the image's look newer.
       - name: Install build tools
         run: |
-          pacman -Syu --noconfirm
+          pacman -Syyuu --noconfirm
           pacman -S --noconfirm --needed base-devel git sudo github-cli
       - uses: actions/checkout@v4
 
