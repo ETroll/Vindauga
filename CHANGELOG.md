@@ -3,6 +3,12 @@
 Notable changes per release. The git history before 1.2.5 was squashed into the first
 commit, so 1.2.5 is the earliest entry.
 
+## 1.7.1 — 2026-11-30
+
+- Fix scrolling down in a session going much faster than scrolling up, most noticeably
+  with high-resolution mouse wheels.
+- Large scroll movements are no longer cut short.
+
 ## 1.7.0 — 2026-11-03
 
 - New look: the start page, Settings, the connecting dialog and the What's new dialog are
