@@ -3,7 +3,7 @@
 Notable changes per release. The git history before 1.2.5 was squashed into the first
 commit, so 1.2.5 is the earliest entry.
 
-## Unreleased
+## 1.7.3 — 2026-12-30
 
 - Desktops joined to a real domain (AD DS, Microsoft Entra Domain Services, hybrid) can
   now be signed in to. Vindauga always sent the sign-in domain `AzureAD`, which only an
