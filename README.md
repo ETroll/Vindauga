@@ -62,7 +62,7 @@ Afterwards, "Vindauga" appears in your application menu.
 
 1. Click **Sign in** and complete the Microsoft sign-in (password, MFA) in the window that opens.
 2. Your desktops and apps appear as cards. Click one to connect.
-3. The first time you connect to a desktop, Vindauga asks for the username and password the desktop itself wants (the "RDSTLS" step, unless your host pool uses Entra single sign-on). They are stored in your keyring.
+3. The first time you connect to a desktop, Vindauga asks for the username and password the desktop itself wants (the "RDSTLS" step, unless your host pool uses Entra single sign-on). They are stored in your keyring. Use your UPN/email; if the desktop is joined to a domain and needs a specific one, write `DOMAIN\username`.
 
 That is all. Later starts sign in silently; the list is refreshed in the background. If your organisation's policy requires a fresh sign-in (typically every few days or weeks), a message says so and the **Sign in** button is back; thanks to the kept browser session that is usually one click.
 
@@ -75,6 +75,7 @@ This has been tested with Azure Virtual Desktop host pools. Windows 365 uses the
 - **Updates.** Vindauga checks GitHub for a new release at most once a day and shows a banner on the start page; **Update now** downloads, verifies and installs it (a system password prompt appears) and restarts the app. Turn the check off under Settings → Updates. Only copies installed from the `.deb`/Arch package can update themselves.
 - **Settings** (gear icon) lets you toggle HiDPI scaling, hardware decoding and the GPU device, set the frame buffer length, keep the session awake (synthetic mouse motion while idle, off by default), and, for tenants that need it, set the feed discovery URL (sovereign clouds) or the browser identity the sign-in presents (Conditional Access device-platform rules).
 - **Sign-in trouble?** The message under the header explains the Entra error in plain words and carries the `AADSTS` code for your IT department. `docs/feed-discovery.md` describes the whole flow.
+- **Connection failed?** The card shows FreeRDP's own error lines under the message; select and copy them into a bug report.
 - **Logs** are written to `~/.local/state/vindauga/vindauga.log`. Start the app from a terminal with `vindauga --log-terminal --log-level=debug` to see them live. Secrets are never logged.
 - **Keyboard layout on X11.** If your X server advertises a keyboard variant that does not exist in the installed xkeyboard-config (for example `no(win)` instead of `no(winkeys)`), the embedded browser used for sign-in would crash. Vindauga detects this at startup, repairs the advertised layout and logs a warning telling you how to fix your system configuration permanently.
 

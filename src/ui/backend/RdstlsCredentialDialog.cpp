@@ -48,7 +48,7 @@ Rectangle {
             font.pixelSize: 16
         }
         Label {
-            text: qsTr("The Entra ID sign-in alone isn't enough for this connection. Username is your UPN/email.")
+            text: qsTr("The Entra ID sign-in alone isn't enough for this connection. Username is your UPN/email; for a domain account you can also write DOMAIN\\username.")
             color: "#cccccc"
             wrapMode: Text.WordWrap
             width: parent.width
@@ -75,8 +75,9 @@ Rectangle {
             Button {
                 id: okButton
                 text: qsTr("Connect")
-                // The domain is not asked for: it is always "AzureAD" in this ARM/AAD
-                // scenario (FreeRDP's own default).
+                // The domain is not asked for: RdpSession works it out from the
+                // username and the .rdp file (see resolveLogonIdentity), and a user who
+                // needs a specific one writes DOMAIN\\username.
                 onClicked: root.credentialsAccepted(userField.text, suggestedDomain, passField.text)
             }
         }
@@ -99,6 +100,28 @@ void RdstlsCredentialDialog::setConnectionKey(const QString& key) {
 void RdstlsCredentialDialog::clearCachedCredentials() {
     if (!m_connectionKey.isEmpty())
         m_credentialStore.remove(m_connectionKey);
+}
+
+namespace {
+// Keychain entry next to the credentials themselves; holds no secret, only which of the
+// two sign-in domains worked for this connection.
+QString logonDomainKey(const QString& connectionKey) {
+    return connectionKey + QStringLiteral("/logon-domain");
+}
+const QString kAlternate = QStringLiteral("alternate");
+const QString kPrimary = QStringLiteral("primary");
+} // namespace
+
+bool RdstlsCredentialDialog::storedUseAlternateLogonDomain() const {
+    if (m_connectionKey.isEmpty())
+        return false;
+    return m_credentialStore.loadText(logonDomainKey(m_connectionKey)) == kAlternate;
+}
+
+void RdstlsCredentialDialog::storeUseAlternateLogonDomain(bool alternate) {
+    if (m_connectionKey.isEmpty())
+        return;
+    m_credentialStore.saveText(logonDomainKey(m_connectionKey), alternate ? kAlternate : kPrimary);
 }
 
 QStringList RdstlsCredentialDialog::requestCredentials(const QString& suggestedUsername,

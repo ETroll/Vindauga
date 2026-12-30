@@ -37,6 +37,13 @@ namespace {
 QMutex g_decodeFailureCallbackMutex;
 DecodeFailureCallback g_decodeFailureCallback;
 
+// See recentRdpErrors() in Logging.h. Written by the WLog bridge (any FreeRDP thread),
+// read by RdpSession's worker thread.
+constexpr qsizetype kMaxRecentRdpErrors = 6;
+constexpr qsizetype kMaxRecentRdpErrorLength = 240;
+QMutex g_recentRdpErrorsMutex;
+QStringList g_recentRdpErrors;
+
 // Simple logrotate-style rotation without a third-party dependency. Thread-safe: called
 // from Qt's message handler (any thread) and from FreeRDP's WLog callback (RdpSession's
 // worker thread or FreeRDP channel threads such as cliprdr).
@@ -207,7 +214,24 @@ BOOL vindaugaWLogCallback(wLogAppender* /*appender*/, const wLogMessage* msg) {
             g_decodeFailureCallback();
     }
 
-    writeLine(redactSecrets(line));
+    const QString redacted = redactSecrets(line);
+    if (msg->Level >= WLOG_ERROR && msg->Level < WLOG_OFF && msg->TextString) {
+        // The text without FreeRDP's timestamp/pid/tag prefix: the prefix is noise on an
+        // error card, the function name is the useful part of it.
+        QString text = redactSecrets(QString::fromUtf8(msg->TextString)).simplified();
+        if (text.size() > kMaxRecentRdpErrorLength)
+            text = text.left(kMaxRecentRdpErrorLength) + QStringLiteral("…");
+        if (msg->FunctionName && *msg->FunctionName)
+            text = QString::fromUtf8(msg->FunctionName) + QStringLiteral(": ") + text;
+        QMutexLocker lock(&g_recentRdpErrorsMutex);
+        if (g_recentRdpErrors.isEmpty() || g_recentRdpErrors.constLast() != text) {
+            g_recentRdpErrors.append(text);
+            while (g_recentRdpErrors.size() > kMaxRecentRdpErrors)
+                g_recentRdpErrors.removeFirst();
+        }
+    }
+
+    writeLine(redacted);
     return TRUE;
 }
 #endif
@@ -322,6 +346,16 @@ void initLogging(LogLevel level, bool logToTerminal) {
 }
 
 QString currentLogFilePath() { return g_logFile.path(); }
+
+void clearRecentRdpErrors() {
+    QMutexLocker lock(&g_recentRdpErrorsMutex);
+    g_recentRdpErrors.clear();
+}
+
+QStringList recentRdpErrors() {
+    QMutexLocker lock(&g_recentRdpErrorsMutex);
+    return g_recentRdpErrors;
+}
 
 void setDecodeFailureCallback(DecodeFailureCallback callback) {
     QMutexLocker lock(&g_decodeFailureCallbackMutex);

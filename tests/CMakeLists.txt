@@ -32,6 +32,14 @@ qt_add_executable(test_pressedinputtracker test_pressedinputtracker.cpp)
 target_link_libraries(test_pressedinputtracker PRIVATE vindauga_core Qt6::Test Qt6::Core)
 add_test(NAME pressedinputtracker COMMAND test_pressedinputtracker)
 
+qt_add_executable(test_logonidentity test_logonidentity.cpp)
+target_link_libraries(test_logonidentity PRIVATE vindauga_core Qt6::Test Qt6::Core)
+add_test(NAME logonidentity COMMAND test_logonidentity)
+
+qt_add_executable(test_gatewayurlescape test_gatewayurlescape.cpp)
+target_link_libraries(test_gatewayurlescape PRIVATE vindauga_core Qt6::Test Qt6::Core)
+add_test(NAME gatewayurlescape COMMAND test_gatewayurlescape)
+
 qt_add_executable(test_update test_update.cpp)
 target_link_libraries(test_update PRIVATE vindauga_core Qt6::Test Qt6::Core)
 add_test(NAME update COMMAND test_update)

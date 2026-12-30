@@ -42,6 +42,11 @@ Page {
         return reason
     }
 
+    // Whether the technical details add anything to the message friendlyError() shows.
+    function showsFailureDetails(reason) {
+        return reason.indexOf("Logon failed") === -1 && reason.indexOf("Cancelled") === -1
+    }
+
     RdpItem {
         id: rdpItem
         anchors.fill: parent
@@ -251,6 +256,22 @@ Page {
                 font.family: Theme.sans
                 font.pixelSize: 13
                 text: page.friendlyError(page.errorText)
+            }
+            // What FreeRDP itself reported (error code, its own error lines, version).
+            // Selectable so it can be pasted into a bug report as-is. Left out for a
+            // plain wrong password and a cancel, where it would only be noise.
+            TextEdit {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.WrapAnywhere
+                color: Theme.textSoft
+                selectionColor: Theme.border
+                selectedTextColor: Theme.text
+                font.family: Theme.mono
+                font.pixelSize: 11
+                text: page.showsFailureDetails(page.errorText) ? rdpItem.failureDetails : ""
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight

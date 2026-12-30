@@ -20,6 +20,10 @@ set(VINDAUGA_CORE_SOURCES
     Settings/AppSettings.h
     Settings/AppSettings.cpp
     Rdp/PressedInputTracker.h
+    Rdp/LogonIdentity.h
+    Rdp/LogonIdentity.cpp
+    Rdp/GatewayUrlEscape.h
+    Rdp/GatewayUrlEscape.cpp
     Update/UpdateChecker.h
     Update/UpdateChecker.cpp
     Update/UpdateDownloader.h

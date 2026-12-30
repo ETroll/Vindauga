@@ -15,7 +15,8 @@ namespace vindauga {
 // Qt Quick implementation of RdstlsCredentialPrompt. Lives in ui/ because it needs
 // Qt Quick/QuickControls2, which core/ must not depend on.
 //
-// Shows username/domain/password fields (password masked). If setHostWindow() has been
+// Shows username and password fields (password masked); the domain is not asked for,
+// see RdpSession::resolveLogon. If setHostWindow() has been
 // called (typically by RdpItem with its own window()), the dialog is shown as an overlay
 // inside that window; otherwise it falls back to its own temporary top-level window.
 //
@@ -43,6 +44,13 @@ public:
     // clearCachedCredentials() after a failed session.
     bool usedCachedCredentialsLastAttempt() const { return m_usedCachedCredentials; }
     void clearCachedCredentials();
+
+    // Which sign-in domain worked for this connection last time (see
+    // RdpSession::setUseAlternateLogonDomain), kept in the keychain under the connection
+    // key so the retry that found it happens once, not on every connect. Always false,
+    // and nothing stored, without a connection key.
+    bool storedUseAlternateLogonDomain() const;
+    void storeUseAlternateLogonDomain(bool alternate);
 
     // RdstlsCredentialPrompt. Called from the RdpSession worker thread; hops to the GUI
     // thread (Qt::BlockingQueuedConnection) and blocks until the result is available.

@@ -55,6 +55,10 @@ class RdpItem : public QQuickItem {
     // ignored with a warning.
     Q_PROPERTY(QObject* aadTokenProvider READ aadTokenProviderObject WRITE
                    setAadTokenProviderObject NOTIFY aadTokenProviderChanged)
+    // Technical details of the last failed connection attempt (see
+    // RdpSession::failureDetails), for the error card. Empty while connecting, after a
+    // successful connect and when a session that was up ended.
+    Q_PROPERTY(QString failureDetails READ failureDetails NOTIFY failureDetailsChanged)
 public:
     explicit RdpItem(QQuickItem* parent = nullptr);
     ~RdpItem() override;
@@ -66,6 +70,8 @@ public:
     // disconnected; the old session is cleaned up first. No-op (with a warning) if
     // called while a session is still connected.
     Q_INVOKABLE void connectToSession(const QString& rdpText, const QString& connectionId = QString());
+
+    QString failureDetails() const { return m_failureDetails; }
 
     // Optional silent token source handed to every session created by connectToSession
     // (see RdpSession::setAadTokenProvider). Not owned; nullptr (default) disables it.
@@ -87,6 +93,7 @@ signals:
     // may take up to 5 minutes.").
     void sessionReconnecting(const QString& what, int attempt, int maxAttempts);
     void aadTokenProviderChanged();
+    void failureDetailsChanged();
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;
@@ -166,6 +173,19 @@ private:
     QSize m_desktopSize;
     bool m_connected = false;
     bool m_everConnected = false; // whether cached RDSTLS credentials should be invalidated
+
+    // Creates and starts one RdpSession for m_rdpText/m_connectionId. connectToSession()
+    // is the user-initiated entry point; the disconnected handler calls this directly for
+    // the one automatic retry with the other sign-in domain.
+    void startSession();
+    QString m_rdpText;
+    QString m_connectionId;
+    // Which of the two sign-in domains the next session uses, and whether the automatic
+    // retry with the other one has been spent for this user-initiated connect. See
+    // RdpSession::setUseAlternateLogonDomain.
+    bool m_useAlternateLogonDomain = false;
+    bool m_triedOtherLogonDomain = false;
+    QString m_failureDetails;
 
     // Frame coalescing. RdpSession::frameReady is a cross-thread Qt::QueuedConnection,
     // so each emit would otherwise be its own GUI-thread event with its own full update()

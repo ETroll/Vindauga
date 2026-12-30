@@ -3,6 +3,24 @@
 Notable changes per release. The git history before 1.2.5 was squashed into the first
 commit, so 1.2.5 is the earliest entry.
 
+## Unreleased
+
+- Desktops joined to a real domain (AD DS, Microsoft Entra Domain Services, hybrid) can
+  now be signed in to. Vindauga always sent the sign-in domain `AzureAD`, which only an
+  Entra-joined desktop accepts. It now picks the domain from the `.rdp` file's
+  `targetisaadjoined` property, retries once with the other choice if the desktop rejects
+  the sign-in, and remembers what worked. Writing `DOMAIN\username` in the sign-in dialog
+  sets the domain yourself.
+- The desktop sign-in dialog is also used when the desktop asks for credentials over
+  NLA/CredSSP; that step previously sent an empty username and password.
+- The "Connection failed" card now shows what FreeRDP itself reported (error code, its own
+  error lines, FreeRDP version), selectable for pasting into a bug report.
+- Works around a FreeRDP bug that broke every AVD connection on Arch: FreeRDP
+  3.34.0–3.35.1 built without uriparser reject the gateway URL and fail with "The
+  connection failed at negotiating security settings". Vindauga now percent-encodes the
+  URL when the installed FreeRDP would reject it. If the connection still fails that way,
+  the "Connection failed" card says so; FreeRDP 3.33.x is not affected.
+
 ## 1.7.2 — 2026-11-30
 
 - Fix the Arch package build; 1.7.1 was released without an Arch package.

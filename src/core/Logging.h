@@ -1,6 +1,7 @@
 #pragma once
 #include <QLoggingCategory>
 #include <QString>
+#include <QStringList>
 #include <functional>
 
 // One logging category per module; use qCDebug(lcAuth) etc.
@@ -63,5 +64,17 @@ QString currentLogFilePath();
 // nullptr removes a previously registered listener.
 using DecodeFailureCallback = std::function<void()>;
 void setDecodeFailureCallback(DecodeFailureCallback callback);
+
+// FreeRDP reports a failed connection as one coarse error code, and several quite
+// different causes share the same one (ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED covers a
+// refused security protocol, a gateway that would not open the websocket, and more). What
+// tells them apart is the ERROR lines FreeRDP logged on the way. The WLog bridge keeps the
+// most recent few of them (after secret redaction, as "function: message") so RdpSession
+// can attach them to the reason shown on the error card: a bug report then carries the
+// cause without the reporter having to dig out a log file.
+// clearRecentRdpErrors() is called right before a connection attempt; recentRdpErrors()
+// returns the lines logged since, oldest first. Both are thread-safe.
+void clearRecentRdpErrors();
+QStringList recentRdpErrors();
 
 } // namespace vindauga

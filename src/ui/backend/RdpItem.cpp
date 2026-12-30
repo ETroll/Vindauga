@@ -65,18 +65,34 @@ void RdpItem::setAadTokenProviderObject(QObject* object) {
 }
 
 void RdpItem::connectToSession(const QString& rdpText, const QString& connectionId) {
-    if (m_session) {
-        // Allow reusing the same RdpItem for a retry, but only once the previous session
-        // has finished. The old session is cleaned up (stop() + thread join in
-        // ~RdpSession()) before a new one is created; RdpSession does not support
-        // reconnecting a live session.
-        if (m_connected) {
-            qCWarning(lcRdp) << "connectToSession() called while a session is already "
-                                 "connected — ignoring";
-            return;
-        }
-        m_session.reset();
+    if (m_session && m_connected) {
+        qCWarning(lcRdp) << "connectToSession() called while a session is already "
+                             "connected — ignoring";
+        return;
     }
+    m_rdpText = rdpText;
+    m_connectionId = connectionId;
+    // A fresh attempt by the user: start from the sign-in domain that worked last time
+    // for this connection and allow one automatic retry with the other one (see the
+    // disconnected handler in startSession()).
+    m_rdstlsPrompt.setConnectionKey(connectionId);
+    m_useAlternateLogonDomain = m_rdstlsPrompt.storedUseAlternateLogonDomain();
+    m_triedOtherLogonDomain = false;
+    if (!m_failureDetails.isEmpty()) {
+        m_failureDetails.clear();
+        emit failureDetailsChanged();
+    }
+    startSession();
+}
+
+void RdpItem::startSession() {
+    const QString& rdpText = m_rdpText;
+    const QString& connectionId = m_connectionId;
+    // Reusing the same RdpItem for a retry: the previous session has finished (the
+    // callers guarantee it is not connected). It is cleaned up (stop() + thread join in
+    // ~RdpSession()) before a new one is created; RdpSession does not support
+    // reconnecting a live session.
+    m_session.reset();
     // Do not let the previous session's last frame linger in RdpRenderNode's GPU texture
     // (e.g. as a frozen image behind the error card). With m_desktopSize empty,
     // updatePaintNode() returns nullptr and Qt deletes the old node; the item stays blank
@@ -101,6 +117,7 @@ void RdpItem::connectToSession(const QString& rdpText, const QString& connection
     m_session->setRdstlsCredentialPrompt(&m_rdstlsPrompt);
     m_session->setCertificatePrompt(&m_certPrompt);
     m_session->setPreventSessionLockSeconds(m_preventSessionLockSeconds);
+    m_session->setUseAlternateLogonDomain(m_useAlternateLogonDomain);
 
     // Show the AAD web view, the RDSTLS dialog and the certificate prompt as overlays
     // inside our window rather than as separate top-level windows. Falls back to a
@@ -139,6 +156,14 @@ void RdpItem::connectToSession(const QString& rdpText, const QString& connection
     connect(m_session.get(), &RdpSession::cursorHidden, this, &RdpItem::onCursorHidden);
     connect(m_session.get(), &RdpSession::cursorReset, this, &RdpItem::onCursorReset);
     connect(m_session.get(), &RdpSession::connected, this, [this]() {
+        // The automatic retry with the other sign-in domain is what got us in: remember
+        // it for this connection so the next connect starts with it.
+        if (!m_everConnected && m_triedOtherLogonDomain) {
+            qCInfo(lcRdp) << "Desktop sign-in succeeded with the"
+                          << (m_useAlternateLogonDomain ? "alternate" : "primary")
+                          << "domain — remembering it for this connection";
+            m_rdstlsPrompt.storeUseAlternateLogonDomain(m_useAlternateLogonDomain);
+        }
         m_connected = true;
         m_everConnected = true;
         // The AAD/RDSTLS overlay takes Quick scene focus, and nothing gives it back to
@@ -160,6 +185,30 @@ void RdpItem::connectToSession(const QString& rdpText, const QString& connection
         // Do not let an RDP pointer shape from the finished session linger over the UI
         // shown afterwards.
         unsetCursor();
+        // The host rejected the username/password before the session ever came up, and
+        // the domain sent with them was our guess ("AzureAD" or empty, see
+        // resolveLogonIdentity): the guess may be what was wrong, not the password. Try
+        // once more with the other domain before bothering the user. Limited to one
+        // retry per user-initiated connect so a genuinely wrong password costs at most
+        // two failed logons, and to connections with a keychain key so the retry reuses
+        // the credentials just entered instead of asking for them again. The retry is
+        // queued: this handler runs inside a signal from the session it would destroy.
+        if (!m_everConnected && !m_triedOtherLogonDomain && !m_connectionId.isEmpty() &&
+            m_session && m_session->failedAtLogon() && m_session->logonDomainWasGuessed()) {
+            m_triedOtherLogonDomain = true;
+            m_useAlternateLogonDomain = !m_useAlternateLogonDomain;
+            qCInfo(lcRdp) << "Desktop sign-in was rejected — retrying once with the"
+                          << (m_useAlternateLogonDomain ? "alternate" : "primary") << "domain";
+            QMetaObject::invokeMethod(this, &RdpItem::startSession, Qt::QueuedConnection);
+            return;
+        }
+        if (!m_everConnected && m_session) {
+            const QString details = m_session->failureDetails();
+            if (details != m_failureDetails) {
+                m_failureDetails = details;
+                emit failureDetailsChanged();
+            }
+        }
         // The session never connected and cached RDSTLS credentials were used without
         // showing the dialog: most likely they are stale or wrong (e.g. a password change).
         // Invalidate them so the next attempt asks again instead of failing identically.

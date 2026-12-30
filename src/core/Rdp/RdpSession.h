@@ -17,6 +17,7 @@
 #include "../Auth/AadTokenProvider.h"
 #include "AadInteractiveAuth.h"
 #include "CertificatePrompt.h"
+#include "LogonIdentity.h"
 #include "RdstlsCredentialPrompt.h"
 
 // One RDP session on top of libfreerdp: context/settings setup, a dedicated worker
@@ -47,10 +48,29 @@ public:
     // handler when it returns an empty token.
     void setAadTokenProvider(AadTokenProvider* provider);
 
-    // Registers an RDSTLS credential handler. Must be called before start(). Not owned
-    // by RdpSession. Without one, AuthenticateEx(AUTH_RDSTLS) falls back to empty
-    // credentials, which an Entra-joined gateway rejects.
+    // Registers the desktop sign-in handler (RDSTLS, and NLA/CredSSP should the host
+    // negotiate that). Must be called before start(). Not owned by RdpSession. Without
+    // one, AuthenticateEx falls back to empty credentials, which the session host
+    // rejects.
     void setRdstlsCredentialPrompt(RdstlsCredentialPrompt* prompt);
+
+    // Desktop sign-in domain. The host accepts either "AzureAD" or an empty domain
+    // depending on how it is joined, and the .rdp file does not always say which (see
+    // resolveLogonIdentity in LogonIdentity.h). By default the session uses the first
+    // guess; setUseAlternateLogonDomain(true), before start(), makes it use the other one.
+    // After disconnected(): failedAtLogon() is true when the connection never came up
+    // because the host rejected the username/password, and logonDomainWasGuessed() is
+    // true unless the user typed DOMAIN\user. Together they tell the owner that one
+    // retry with the alternate domain is worth it.
+    void setUseAlternateLogonDomain(bool alternate);
+    bool logonDomainWasGuessed() const;
+    bool failedAtLogon() const;
+
+    // After a failed connect (disconnected() without connected()): FreeRDP's error code
+    // name, the ERROR lines it logged on the way (secrets redacted), the FreeRDP version
+    // and the .rdp file's targetisaadjoined value, one per line. Meant to be shown as-is
+    // under the friendly message so a bug report carries the actual cause. Empty otherwise.
+    QString failureDetails() const;
 
     // Registers a certificate trust handler. Must be called before start(). Not owned by
     // RdpSession. Without one, VerifyCertificateEx/VerifyChangedCertificateEx reject the
@@ -201,6 +221,9 @@ public:
     // Gives the AuthenticateEx callback access to the registered RDSTLS credential
     // handler. Public for the same reason as the notify* methods.
     RdstlsCredentialPrompt* rdstlsCredentialPrompt() const;
+    // Applies resolveLogonIdentity() with this session's join type and domain choice.
+    // Public for the AuthenticateEx callback, like the accessors above.
+    LogonIdentity resolveLogon(const QString& typedUsername);
 
     // Gives the VerifyCertificateEx/VerifyChangedCertificateEx callbacks access to the
     // registered certificate trust handler. Public for the same reason as the notify*

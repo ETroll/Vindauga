@@ -39,7 +39,11 @@
 #include <limits>
 #include <vector>
 
+#include <dlfcn.h>
+
 #include "../Logging.h"
+#include "GatewayUrlEscape.h"
+#include "LogonIdentity.h"
 
 namespace vindauga {
 
@@ -211,24 +215,52 @@ BOOL vindaugaGetCommonAccessToken(rdpContext* context, AccessTokenType tokenType
     return rc;
 }
 
+// See escapeGatewayUrlForFreeRdp(). Called from vindaugaAuthenticateEx because that is the
+// one callback FreeRDP makes between storing the gateway URL from the ARM response
+// (arm_fill_gateway_parameters) and validating it (wst_parse_url). The library's own
+// check is looked up at run time and asked, so nothing is touched on a FreeRDP that has
+// no such check (before 3.34.0, where the symbol does not exist) or that accepts the URL.
+void escapeGatewayUrlIfFreeRdpRejectsIt(rdpSettings* settings) {
+    using IsValidUrl = BOOL (*)(const char*);
+    static const auto isValidUrl =
+        reinterpret_cast<IsValidUrl>(dlsym(RTLD_DEFAULT, "winpr_str_is_valid_url"));
+    const char* url = freerdp_settings_get_string(settings, FreeRDP_GatewayUrl);
+    if (!isValidUrl || !url || !*url || isValidUrl(url))
+        return;
+    const QByteArray escaped = escapeGatewayUrlForFreeRdp(QByteArray(url));
+    if (!isValidUrl(escaped.constData())) {
+        qCWarning(lcRdp) << "FreeRDP rejects the gateway URL, also after escaping it";
+        return;
+    }
+    if (freerdp_settings_set_string(settings, FreeRDP_GatewayUrl, escaped.constData()))
+        qCInfo(lcRdp) << "Escaped the gateway URL to get past FreeRDP's URL check (FreeRDP PR #14790)";
+}
+
 BOOL vindaugaAuthenticateEx(freerdp* instance, char** username, char** password, char** domain,
                             rdp_auth_reason reason) {
-    // The session is Entra-joined (targetisaadjoined:i:1), so RDP-level authentication is
-    // handled by CredSSP/AAD token rather than username/password. pAuthenticateEx is
-    // documented as "return TRUE and empty (as in empty string) credentials", but "on
-    // input the CURRENT value" means FreeRDP may already have set a sensible default
-    // (arm.c sets Domain to "AzureAD" if null before the AUTH_RDSTLS call). Only fill in
-    // empty strings where the input is actually null; keep existing values otherwise.
+    // pAuthenticateEx is documented as "return TRUE and empty (as in empty string)
+    // credentials", but "on input the CURRENT value" means FreeRDP may already have set a
+    // default (arm.c sets Domain to "AzureAD" if null before the AUTH_RDSTLS call). Only
+    // fill in empty strings where the input is actually null; keep existing values
+    // otherwise.
     qCDebug(lcRdp) << "AuthenticateEx called, reason=" << static_cast<int>(reason)
                     << "username(in) set=" << (*username != nullptr)
                     << "domain(in) set=" << (*domain != nullptr);
 
-    // Neither an empty password nor the AAD access token used as password is accepted
-    // for RDSTLS by an Entra-joined gateway. Without a WAM broker this client cannot do
-    // the passwordless SSO Windows clients get, so like FreeRDP's own fallback we ask for
-    // real credentials, via the registered RdstlsCredentialPrompt (a Qt Quick dialog,
-    // not the terminal).
-    if (reason == AUTH_RDSTLS && !*password) {
+    if (reason == AUTH_RDSTLS)
+        escapeGatewayUrlIfFreeRdpRejectsIt(instance->context->settings);
+
+    // The session host validates a real username and password, whichever protocol
+    // carries them: RDSTLS (what FreeRDP's ARM gateway code selects; the password goes
+    // encrypted to the host's own certificate) or CredSSP/NLA. Neither an empty password
+    // nor the AAD access token used as password is accepted, and without a WAM broker
+    // this client cannot do the passwordless SSO Windows clients get. So ask for the
+    // credentials through the registered RdstlsCredentialPrompt (a Qt Quick dialog backed
+    // by the keychain, not the terminal). The gateway reasons (GW_AUTH_*) are not handled
+    // here: the AVD gateway takes a token, see vindaugaGetCommonAccessToken.
+    const bool hostLogon = reason == AUTH_RDSTLS || reason == AUTH_NLA || reason == AUTH_TLS ||
+                           reason == AUTH_RDP;
+    if (hostLogon && (!*password || !**password)) {
         auto* self = static_cast<RdpSession*>(
             reinterpret_cast<VindaugaRdpContext*>(instance->context)->self);
         RdstlsCredentialPrompt* prompt = self ? self->rdstlsCredentialPrompt() : nullptr;
@@ -237,14 +269,21 @@ BOOL vindaugaAuthenticateEx(freerdp* instance, char** username, char** password,
             const QString suggestedDomain = *domain ? QString::fromUtf8(*domain) : QString();
             const QStringList creds = prompt->requestCredentials(suggestedUsername, suggestedDomain);
             if (creds.size() != 3) {
-                qCWarning(lcRdp) << "RDSTLS login cancelled by user";
+                qCWarning(lcRdp) << "Desktop sign-in cancelled by user";
                 return FALSE;
             }
+            // The prompt's own domain value is ignored: which domain the host accepts
+            // depends on how it is joined, see resolveLogonIdentity().
+            const LogonIdentity identity = self->resolveLogon(creds.at(0));
+            qCInfo(lcRdp) << "Desktop sign-in: domain"
+                          << (identity.domain.isEmpty() ? QStringLiteral("<empty>")
+                                                         : identity.domain)
+                          << (identity.explicitDomain ? "(typed by the user)" : "(chosen automatically)");
             free(*username);
             free(*domain);
             free(*password);
-            *username = _strdup(creds.at(0).toUtf8().constData());
-            *domain = _strdup(creds.at(1).toUtf8().constData());
+            *username = _strdup(identity.username.toUtf8().constData());
+            *domain = _strdup(identity.domain.toUtf8().constData());
             *password = _strdup(creds.at(2).toUtf8().constData());
         } else {
             qCDebug(lcRdp) << "No RdstlsCredentialPrompt registered — falling back to "
@@ -995,6 +1034,16 @@ struct RdpSession::Impl {
     RdstlsCredentialPrompt* rdstlsPrompt = nullptr; // not owned by RdpSession
     CertificatePrompt* certPrompt = nullptr; // not owned by RdpSession
 
+    // Desktop sign-in domain, see resolveLogonIdentity(). targetJoin and
+    // alternateLogonDomain are fixed before start(); the rest is written on the worker
+    // thread and read on the GUI thread once disconnected() has been delivered.
+    TargetJoin targetJoin = TargetJoin::Unknown;
+    bool alternateLogonDomain = false;
+    std::atomic<bool> logonDomainGuessed{false};
+    std::atomic<bool> failedAtLogon{false};
+    QMutex failureDetailsMutex;
+    QString failureDetails;
+
     // Snapshot of the local clipboard in the formats that can be sent to the server. It
     // is written only on the GUI thread (QClipboard's thread) and read on the cliprdr and
     // worker threads, so serving the server's data requests never has to block on the GUI
@@ -1093,6 +1142,7 @@ RdpSession::RdpSession(QString rdpText, QString aadToken, QObject* parent)
     : QObject(parent), m_impl(std::make_unique<Impl>()) {
     m_impl->rdpText = std::move(rdpText);
     m_impl->aadToken = std::move(aadToken);
+    m_impl->targetJoin = targetJoinFromRdp(m_impl->rdpText);
 
     RDP_CLIENT_ENTRY_POINTS entryPoints = {};
     entryPoints.Version = RDP_CLIENT_INTERFACE_VERSION;
@@ -1277,6 +1327,30 @@ RdstlsCredentialPrompt* RdpSession::rdstlsCredentialPrompt() const {
     return m_impl->rdstlsPrompt;
 }
 
+void RdpSession::setUseAlternateLogonDomain(bool alternate) {
+    m_impl->alternateLogonDomain = alternate;
+}
+
+LogonIdentity RdpSession::resolveLogon(const QString& typedUsername) {
+    const LogonIdentity identity =
+        resolveLogonIdentity(typedUsername, m_impl->targetJoin, m_impl->alternateLogonDomain);
+    m_impl->logonDomainGuessed = !identity.explicitDomain;
+    return identity;
+}
+
+bool RdpSession::logonDomainWasGuessed() const {
+    return m_impl->logonDomainGuessed;
+}
+
+bool RdpSession::failedAtLogon() const {
+    return m_impl->failedAtLogon;
+}
+
+QString RdpSession::failureDetails() const {
+    QMutexLocker lock(&m_impl->failureDetailsMutex);
+    return m_impl->failureDetails;
+}
+
 void RdpSession::setCertificatePrompt(CertificatePrompt* prompt) {
     m_impl->certPrompt = prompt;
 }
@@ -1385,9 +1459,50 @@ void RdpSession::runConnectionLoop() {
     rdpContext* context = m_impl->context;
     freerdp* instance = context->instance;
 
+    qCInfo(lcRdp) << "Connecting with FreeRDP" << freerdp_get_version_string()
+                  << "- targetisaadjoined:"
+                  << (m_impl->targetJoin == TargetJoin::EntraJoined      ? "1"
+                      : m_impl->targetJoin == TargetJoin::NotEntraJoined ? "0"
+                                                                         : "absent");
+    clearRecentRdpErrors();
     if (!freerdp_connect(instance)) {
-        const QString reason =
-            QString::fromUtf8(freerdp_get_last_error_string(freerdp_get_last_error(context)));
+        const UINT32 error = freerdp_get_last_error(context);
+        const QString reason = QString::fromUtf8(freerdp_get_last_error_string(error));
+        // The host turned the username/password down. Whether that is a wrong password
+        // or the wrong domain cannot be told apart from here; RdpItem uses this to retry
+        // once with the other domain (see resolveLogonIdentity).
+        m_impl->failedAtLogon = error == FREERDP_ERROR_CONNECT_LOGON_FAILURE ||
+                                error == FREERDP_ERROR_CONNECT_WRONG_PASSWORD ||
+                                error == FREERDP_ERROR_AUTHENTICATION_FAILED;
+        // What FreeRDP itself logged on the way to that error code; see recentRdpErrors().
+        QString details = QStringLiteral("%1 [0x%2]")
+                              .arg(QString::fromUtf8(freerdp_get_last_error_name(error)))
+                              .arg(error, 8, 16, QLatin1Char('0'));
+        const QStringList logged = recentRdpErrors();
+        for (const QString& line : logged)
+            details += QLatin1Char('\n') + line;
+        // FreeRDP 3.34.0-3.35.1 built without uriparser (as on Arch) reject the AVD gateway
+        // URL when its token contains '_' or '~', and fail before anything is sent to the
+        // gateway (fixed upstream in FreeRDP PR #14790). Nothing Vindauga can route around,
+        // so at least say what it is.
+        const bool gatewayNotCreated =
+            std::any_of(logged.cbegin(), logged.cend(), [](const QString& line) {
+                return line.contains(QLatin1String("WST gateway failed")) ||
+                       line.contains(QLatin1String("wst_new failed"));
+            });
+        if (error == FREERDP_ERROR_SECURITY_NEGO_CONNECT_FAILED && gatewayNotCreated)
+            details += QStringLiteral("\nLikely a known FreeRDP bug (3.34.0-3.35.1 reject the "
+                                      "gateway URL). Use FreeRDP 3.33.x or a release that "
+                                      "includes FreeRDP PR #14790.");
+        details += QStringLiteral("\nFreeRDP %1, targetisaadjoined %2")
+                       .arg(QString::fromUtf8(freerdp_get_version_string()),
+                            m_impl->targetJoin == TargetJoin::EntraJoined      ? QStringLiteral("1")
+                            : m_impl->targetJoin == TargetJoin::NotEntraJoined ? QStringLiteral("0")
+                                                                               : QStringLiteral("absent"));
+        {
+            QMutexLocker lock(&m_impl->failureDetailsMutex);
+            m_impl->failureDetails = details;
+        }
         qCWarning(lcRdp) << "freerdp_connect failed:" << reason;
         emit disconnected(reason);
         thread()->quit();
