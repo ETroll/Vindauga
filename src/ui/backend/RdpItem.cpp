@@ -39,6 +39,11 @@ RdpItem::RdpItem(QQuickItem* parent) : QQuickItem(parent) {
     // Q_PROPERTY that can change during a session.
     m_frameBufferTimer.setSingleShot(true);
     connect(&m_frameBufferTimer, &QTimer::timeout, this, &RdpItem::drainPendingFrames);
+
+    connect(this, &QQuickItem::activeFocusChanged, this, [this](bool focused) {
+        m_captureState.setItemFocused(focused);
+        updateKeyboardCapture();
+    });
 }
 
 RdpItem::~RdpItem() = default;
@@ -62,6 +67,26 @@ void RdpItem::setAadTokenProviderObject(QObject* object) {
     m_aadTokenProvider = provider;
     m_aadTokenProviderObject = provider ? object : nullptr;
     emit aadTokenProviderChanged();
+}
+
+void RdpItem::setCaptureKeyboard(bool value) {
+    if (value == m_captureKeyboard)
+        return;
+    m_captureKeyboard = value;
+    m_captureState.setEnabled(value);
+    updateKeyboardCapture();
+    emit captureKeyboardChanged();
+}
+
+void RdpItem::updateKeyboardCapture() {
+    if (!m_captureState.wantsCapture()) {
+        m_keyboardCapture.stop();
+        return;
+    }
+    if (m_keyboardCapture.start(window()) && !m_captureAnnounced) {
+        m_captureAnnounced = true;
+        emit keyboardCaptureAnnounced(true);
+    }
 }
 
 void RdpItem::connectToSession(const QString& rdpText, const QString& connectionId) {
@@ -177,9 +202,14 @@ void RdpItem::startSession() {
         // always start in the .rdp file's baked-in default resolution (typically 1024x768).
         requestRemoteResize(boundingRect().size());
         emit sessionConnected();
+        m_captureAnnounced = false;
+        m_captureState.setConnected(true);
+        updateKeyboardCapture();
     });
     connect(m_session.get(), &RdpSession::disconnected, this, [this](const QString& reason) {
         m_connected = false;
+        m_captureState.setConnected(false);
+        updateKeyboardCapture();
         // The server releases everything when the session ends; nothing left to release.
         m_pressedInput.clear();
         // Do not let an RDP pointer shape from the finished session linger over the UI
@@ -492,6 +522,21 @@ void RdpItem::keyPressEvent(QKeyEvent* event) {
     }
     const quint32 scanCode = static_cast<quint32>(event->nativeScanCode());
     const bool autoRepeat = event->isAutoRepeat();
+    if (m_captureShortcutKey != 0 && scanCode == m_captureShortcutKey && autoRepeat) {
+        event->accept();
+        return;
+    }
+    if (!autoRepeat && m_captureState.canToggle() &&
+        KeyboardCaptureState::isToggleShortcut(event->key(), event->modifiers())) {
+        m_captureShortcutKey = scanCode;
+        // The session has seen Ctrl and Alt go down; let go of them there.
+        releaseHeldInput();
+        m_captureState.toggle();
+        updateKeyboardCapture();
+        emit keyboardCaptureAnnounced(m_keyboardCapture.isActive());
+        event->accept();
+        return;
+    }
     m_pressedInput.keyDown(scanCode);
     QMetaObject::invokeMethod(
         m_session.get(),
@@ -510,6 +555,13 @@ void RdpItem::keyReleaseEvent(QKeyEvent* event) {
     }
     const quint32 scanCode = static_cast<quint32>(event->nativeScanCode());
     const bool autoRepeat = event->isAutoRepeat();
+    if (m_captureShortcutKey != 0 && scanCode == m_captureShortcutKey) {
+        // On X11 every repeat is a release/press pair; only the last release is real.
+        if (!autoRepeat)
+            m_captureShortcutKey = 0;
+        event->accept();
+        return;
+    }
     m_pressedInput.keyUp(scanCode);
     QMetaObject::invokeMethod(
         m_session.get(),
@@ -531,14 +583,20 @@ void RdpItem::itemChange(ItemChange change, const ItemChangeData& value) {
     if (change != ItemSceneChange)
         return;
     QObject::disconnect(m_windowActiveConnection);
+    m_keyboardCapture.stop(); // belongs to the previous window
+    m_captureState.setWindowActive(value.window && value.window->isActive());
     if (QQuickWindow* newWindow = value.window) {
         // Focus moving inside the scene is covered by focusOutEvent. Losing activation
         // of the whole window (lock screen, another application) is not, and the key-up
         // then goes elsewhere.
         m_windowActiveConnection =
             connect(newWindow, &QWindow::activeChanged, this, [this, newWindow]() {
-                if (!newWindow->isActive())
+                if (!newWindow->isActive()) {
                     releaseHeldInput();
+                    m_captureShortcutKey = 0;
+                }
+                m_captureState.setWindowActive(newWindow->isActive());
+                updateKeyboardCapture();
             });
     }
 }

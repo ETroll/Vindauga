@@ -71,7 +71,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build pkg-config \
-            freerdp3-dev qtkeychain-qt6-dev libgl1-mesa-dev libxkbcommon-dev libxcb1-dev
+            freerdp3-dev qtkeychain-qt6-dev libgl1-mesa-dev libxkbcommon-dev libxcb1-dev \
+            libwayland-dev
           # libgl1-mesa-dev: Qt6Gui's (and thus Qt6Quick's) CMake configuration requires
           # OpenGL even though desktop GL is not used directly. Without it,
           # find_package(Qt6 ... Quick) fails with "WrapOpenGL could not be found".

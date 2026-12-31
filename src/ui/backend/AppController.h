@@ -58,6 +58,8 @@ class AppController : public QObject {
     Q_PROPERTY(int appearance READ appearance WRITE setAppearance NOTIFY appearanceChanged)
     Q_PROPERTY(int preventSessionLockSeconds READ preventSessionLockSeconds WRITE
                    setPreventSessionLockSeconds NOTIFY preventSessionLockSecondsChanged)
+    Q_PROPERTY(bool captureKeyboard READ captureKeyboard WRITE setCaptureKeyboard NOTIFY
+                   captureKeyboardChanged)
     Q_PROPERTY(QString feedDiscoveryUrl READ feedDiscoveryUrl WRITE setFeedDiscoveryUrl NOTIFY
                    feedDiscoveryUrlChanged)
     Q_PROPERTY(QString defaultFeedDiscoveryUrl READ defaultFeedDiscoveryUrl CONSTANT)
@@ -100,6 +102,8 @@ public:
     void setAppearance(int value);
     int preventSessionLockSeconds() const;
     void setPreventSessionLockSeconds(int value);
+    bool captureKeyboard() const;
+    void setCaptureKeyboard(bool value);
     QString feedDiscoveryUrl() const;
     void setFeedDiscoveryUrl(QString value);
     QString defaultFeedDiscoveryUrl() const;
@@ -148,6 +152,7 @@ signals:
     void frameBufferMsChanged();
     void appearanceChanged();
     void preventSessionLockSecondsChanged();
+    void captureKeyboardChanged();
     void feedDiscoveryUrlChanged();
     void signInUserAgentChanged();
     void accountChanged();

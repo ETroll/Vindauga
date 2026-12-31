@@ -59,6 +59,15 @@ Page {
         frameBufferMs: app.frameBufferMs
         // Applied to the session at connect time (see RdpSession).
         preventSessionLockSeconds: app.preventSessionLockSeconds
+        // Live binding: takes effect immediately.
+        captureKeyboard: app.captureKeyboard
+        onKeyboardCaptureAnnounced: (captured) => {
+            captureHint.text = captured
+                ? qsTr("Alt+Tab and the Windows key go to this session. Ctrl+Alt+Enter releases them.")
+                : qsTr("Keyboard released. Ctrl+Alt+Enter captures it again.")
+            captureHint.shown = true
+            captureHintTimer.restart()
+        }
         // Silent tokens at connect time (gateway and, with enablerdsaadauth, the session
         // host) from the feed sign-in. Null when not signed in; RdpItem then falls back
         // to the web view as before.
@@ -150,6 +159,40 @@ Page {
         onTriggered: {
             if (!revealArea.containsMouse && !notchArea.containsMouse)
                 notch.revealed = false
+        }
+    }
+
+    // Brief message about where the desktop's shortcuts go; ignores the mouse.
+    Rectangle {
+        id: captureHint
+        property alias text: captureHintLabel.text
+        property bool shown: false
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 48
+        width: captureHintLabel.width + 36
+        height: captureHintLabel.height + 20
+        radius: 18
+        color: "#e6202024"
+        border.color: "#33ffffff"
+        border.width: 1
+        opacity: shown ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+
+        Label {
+            id: captureHintLabel
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, page.width - 84)
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            color: "white"
+            font.pixelSize: 13
+        }
+        Timer {
+            id: captureHintTimer
+            interval: 4000
+            onTriggered: captureHint.shown = false
         }
     }
 

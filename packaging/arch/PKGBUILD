@@ -38,6 +38,8 @@ depends=(
     # per Arch convention even though both also come in transitively.
     'libxkbcommon'
     'libxcb'
+    # Same for keyboard capture on Wayland; also provides wayland-scanner at build time.
+    'wayland'
 )
 # pkexec, for "Update now" in the app (a polkit password prompt); without it the app shows
 # the pacman command to run by hand.

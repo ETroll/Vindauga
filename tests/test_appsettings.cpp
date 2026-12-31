@@ -42,6 +42,18 @@ private slots:
         QCOMPARE(reread.updateSkippedVersion(), QStringLiteral("1.6.0"));
     }
 
+    void captureKeyboardIsOnByDefaultAndPersists() {
+        QTemporaryDir dir;
+        const QString path = dir.path() + QStringLiteral("/settings.ini");
+        AppSettings settings(path);
+        QVERIFY(settings.captureKeyboard());
+        QSignalSpy spy(&settings, &AppSettings::captureKeyboardChanged);
+        settings.setCaptureKeyboard(false);
+        settings.setCaptureKeyboard(false); // unchanged: no signal
+        QCOMPARE(spy.count(), 1);
+        QVERIFY(!AppSettings(path).captureKeyboard());
+    }
+
     void preventSessionLockIsClampedAndSignalled() {
         QTemporaryDir dir;
         AppSettings settings(dir.path() + QStringLiteral("/settings.ini"));
