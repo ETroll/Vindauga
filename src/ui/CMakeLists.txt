@@ -84,6 +84,7 @@ qt_add_qml_module(vindauga_ui
         qml/Main.qml
         qml/ConnectionsPage.qml
         qml/SessionPage.qml
+        qml/SessionToolbar.qml
         qml/SettingsPage.qml
         qml/UpdateBanner.qml
         qml/DButton.qml

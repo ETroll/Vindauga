@@ -3,8 +3,8 @@ import QtQuick.Controls.FluentWinUI3
 import QtQuick.Layouts
 import Vindauga
 
-// Full-surface RdpItem with an auto-hidden "notch" toolbar revealed by moving the
-// mouse to the top edge, so no permanent screen space is taken during a session. A
+// Full-surface RdpItem with an auto-hidden toolbar (SessionToolbar) revealed by moving
+// the mouse to the top edge, so no permanent screen space is taken during a session. A
 // failed connection shows an error card with retry/back instead of a blank window.
 // RdpItem owns the RdpSession, AadWebAuthenticator and credential dialog internally;
 // this page only supplies rdpText and starts the connection.
@@ -20,7 +20,17 @@ Page {
     // no specific reason has been reported yet, so the overlay shows a generic text.
     property string reconnectingText: ""
 
+    // Whether the toolbar put the window in full screen, so leaving the session undoes it.
+    property bool enteredFullScreen: false
+
     signal backRequested()
+
+    function leave() {
+        if (enteredFullScreen && page.Window.visibility === Window.FullScreen)
+            rdpItem.toggleFullScreen()
+        enteredFullScreen = false
+        page.backRequested()
+    }
 
     background: Rectangle { color: "black" }
 
@@ -103,63 +113,21 @@ Page {
 
     Component.onCompleted: page.startConnecting()
 
-    // Invisible hover zone along the top edge that reveals the notch.
-    Item {
-        id: topReveal
+    SessionToolbar {
         anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: notch.width + 80
-        height: 14
-
-        MouseArea {
-            id: revealArea
-            anchors.fill: parent
-            hoverEnabled: true
-            onEntered: notch.revealed = true
-            onExited: hideTimer.restart()
+        anchors.left: parent.left
+        anchors.right: parent.right
+        fullScreen: page.Window.visibility === Window.FullScreen
+        keyboardCaptureEnabled: app.captureKeyboard
+        keyboardCaptured: rdpItem.keyboardCaptured
+        onFullScreenRequested: {
+            page.enteredFullScreen = !fullScreen
+            rdpItem.toggleFullScreen()
         }
-    }
-
-    Rectangle {
-        id: notch
-        property bool revealed: false
-        width: 200
-        height: 36
-        radius: height / 2
-        color: "#e6202024"
-        border.color: "#33ffffff"
-        border.width: 1
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: revealed ? 8 : -height
-        Behavior on y {
-            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
-        }
-
-        Row {
-            anchors.centerIn: parent
-            spacing: 6
-            Label { text: "⟵"; color: "white"; font.pixelSize: 14 }
-            Label { text: qsTr("End session"); color: "white"; font.pixelSize: 13 }
-        }
-
-        MouseArea {
-            id: notchArea
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onEntered: notch.revealed = true
-            onExited: hideTimer.restart()
-            onClicked: page.backRequested()
-        }
-    }
-
-    Timer {
-        id: hideTimer
-        interval: 400
-        onTriggered: {
-            if (!revealArea.containsMouse && !notchArea.containsMouse)
-                notch.revealed = false
-        }
+        onMinimizeRequested: rdpItem.minimizeWindow()
+        onKeyboardCaptureRequested: rdpItem.toggleKeyboardCapture()
+        onCtrlAltDelRequested: rdpItem.sendCtrlAltDel()
+        onEndSessionRequested: page.leave()
     }
 
     // Brief message about where the desktop's shortcuts go; ignores the mouse.
@@ -260,7 +228,7 @@ Page {
                 DButton {
                     Layout.alignment: Qt.AlignRight
                     text: qsTr("Cancel")
-                    onClicked: page.backRequested()
+                    onClicked: page.leave()
                 }
             }
         }
@@ -321,7 +289,7 @@ Page {
                 spacing: 8
                 DButton {
                     text: qsTr("Back to connections")
-                    onClicked: page.backRequested()
+                    onClicked: page.leave()
                 }
                 DButton {
                     kind: "primary"

@@ -56,6 +56,8 @@ class RdpItem : public QQuickItem {
     // Takes effect immediately. Default false if RdpItem is instantiated without setting it.
     Q_PROPERTY(bool captureKeyboard READ captureKeyboard WRITE setCaptureKeyboard NOTIFY
                    captureKeyboardChanged)
+    // Whether the desktop's shortcuts currently go to the session.
+    Q_PROPERTY(bool keyboardCaptured READ keyboardCaptured NOTIFY keyboardCapturedChanged)
     // Silent token source for every session created by connectToSession, as a QObject so
     // QML can bind it (AadTokenProvider is not a QObject; AuthManager is both). Typically
     // bound to AppController::auth. Objects that do not implement AadTokenProvider are
@@ -82,6 +84,16 @@ public:
 
     bool captureKeyboard() const { return m_captureKeyboard; }
     void setCaptureKeyboard(bool value);
+    bool keyboardCaptured() const { return m_keyboardCaptured; }
+
+    // Toolbar actions. The window ones change a single state flag, so that a full-screen
+    // window is still full screen after being minimized and a maximized one is maximized
+    // again after full screen; QWindow::showMinimized() and friends replace all flags.
+    Q_INVOKABLE void toggleFullScreen();
+    Q_INVOKABLE void minimizeWindow();
+    // Same as pressing Ctrl+Alt+Enter.
+    Q_INVOKABLE void toggleKeyboardCapture();
+    Q_INVOKABLE void sendCtrlAltDel();
 
     // Optional silent token source handed to every session created by connectToSession
     // (see RdpSession::setAadTokenProvider). Not owned; nullptr (default) disables it.
@@ -105,6 +117,7 @@ signals:
     void aadTokenProviderChanged();
     void failureDetailsChanged();
     void captureKeyboardChanged();
+    void keyboardCapturedChanged();
     // For telling the user how to switch: emitted when capture first starts in a session
     // and whenever Ctrl+Alt+Enter turns it off or on, not when it merely follows focus.
     void keyboardCaptureAnnounced(bool captured);
@@ -170,6 +183,7 @@ private:
     KeyboardCaptureState m_captureState;
     KeyboardCapture m_keyboardCapture;
     bool m_captureAnnounced = false;
+    bool m_keyboardCaptured = false; // last value reported through keyboardCaptured
     // Scan code of the Enter key that switched capture, until it is released: the session
     // never saw it go down, so it must not see it repeat or come up either. 0 = none.
     quint32 m_captureShortcutKey = 0;

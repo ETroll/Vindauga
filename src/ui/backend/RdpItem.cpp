@@ -11,6 +11,7 @@
 #include <QQuickWindow>
 #include <QWheelEvent>
 #include <algorithm>
+#include <iterator>
 
 #include "Logging.h"
 #include "RdpRenderNode.h"
@@ -79,14 +80,57 @@ void RdpItem::setCaptureKeyboard(bool value) {
 }
 
 void RdpItem::updateKeyboardCapture() {
-    if (!m_captureState.wantsCapture()) {
+    if (m_captureState.wantsCapture())
+        m_keyboardCapture.start(window());
+    else
         m_keyboardCapture.stop();
-        return;
+
+    const bool captured = m_keyboardCapture.isActive();
+    if (captured != m_keyboardCaptured) {
+        m_keyboardCaptured = captured;
+        emit keyboardCapturedChanged();
     }
-    if (m_keyboardCapture.start(window()) && !m_captureAnnounced) {
+    if (captured && !m_captureAnnounced) {
         m_captureAnnounced = true;
         emit keyboardCaptureAnnounced(true);
     }
+}
+
+void RdpItem::toggleKeyboardCapture() {
+    if (!m_captureState.canToggle())
+        return;
+    // Keys held for the shortcut are down in the session too; let go of them there.
+    releaseHeldInput();
+    m_captureState.toggle();
+    updateKeyboardCapture();
+    emit keyboardCaptureAnnounced(m_keyboardCaptured);
+}
+
+void RdpItem::toggleFullScreen() {
+    if (QQuickWindow* w = window())
+        w->setWindowStates(w->windowStates() ^ Qt::WindowFullScreen);
+}
+
+void RdpItem::minimizeWindow() {
+    if (QQuickWindow* w = window())
+        w->setWindowStates(w->windowStates() | Qt::WindowMinimized);
+}
+
+void RdpItem::sendCtrlAltDel() {
+    if (!m_session || !m_connected)
+        return;
+    // X11 keycodes, as RdpSession::sendKeyEvent expects: left Ctrl, left Alt, Delete.
+    static constexpr quint32 kKeys[] = {37, 64, 119};
+    QMetaObject::invokeMethod(
+        m_session.get(),
+        [session = m_session.get()]() {
+            for (quint32 key : kKeys)
+                session->sendKeyEvent(key, true, false);
+            for (auto it = std::rbegin(kKeys); it != std::rend(kKeys); ++it)
+                session->sendKeyEvent(*it, false, false);
+        },
+        Qt::QueuedConnection);
+    m_session->requestWakeUp();
 }
 
 void RdpItem::connectToSession(const QString& rdpText, const QString& connectionId) {
@@ -529,11 +573,7 @@ void RdpItem::keyPressEvent(QKeyEvent* event) {
     if (!autoRepeat && m_captureState.canToggle() &&
         KeyboardCaptureState::isToggleShortcut(event->key(), event->modifiers())) {
         m_captureShortcutKey = scanCode;
-        // The session has seen Ctrl and Alt go down; let go of them there.
-        releaseHeldInput();
-        m_captureState.toggle();
-        updateKeyboardCapture();
-        emit keyboardCaptureAnnounced(m_keyboardCapture.isActive());
+        toggleKeyboardCapture();
         event->accept();
         return;
     }
