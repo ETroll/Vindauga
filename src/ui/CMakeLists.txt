@@ -30,6 +30,8 @@ if(VINDAUGA_WITH_RDP)
         backend/CertificateTrustDialog.cpp
         backend/RdstlsCredentialDialog.h
         backend/RdstlsCredentialDialog.cpp
+        backend/KeyboardCapture.h
+        backend/KeyboardCapture.cpp
         backend/RdpItem.h
         backend/RdpItem.cpp
         backend/RdpRenderNode.h
@@ -45,6 +47,25 @@ if(VINDAUGA_WITH_RDP)
     pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
     pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
     target_link_libraries(vindauga_ui PRIVATE PkgConfig::XKBCOMMON PkgConfig::XCB)
+    # KeyboardCapture: the keyboard-shortcuts-inhibit Wayland protocol, which Qt does not
+    # implement. libwayland-client is already a runtime dependency of Qt's Wayland plugin;
+    # only the headers and wayland-scanner (same package) are new at build time.
+    pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
+    target_link_libraries(vindauga_ui PRIVATE PkgConfig::WAYLAND_CLIENT)
+    find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
+    set(INHIBIT_XML ${CMAKE_CURRENT_SOURCE_DIR}/protocols/keyboard-shortcuts-inhibit-unstable-v1.xml)
+    set(INHIBIT_OUT ${CMAKE_CURRENT_BINARY_DIR}/protocols/keyboard-shortcuts-inhibit-unstable-v1)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/protocols)
+    add_custom_command(
+        OUTPUT ${INHIBIT_OUT}-client-protocol.h ${INHIBIT_OUT}-protocol.c
+        COMMAND ${WAYLAND_SCANNER} client-header ${INHIBIT_XML} ${INHIBIT_OUT}-client-protocol.h
+        COMMAND ${WAYLAND_SCANNER} private-code ${INHIBIT_XML} ${INHIBIT_OUT}-protocol.c
+        DEPENDS ${INHIBIT_XML}
+        VERBATIM
+    )
+    target_sources(vindauga_ui PRIVATE
+        ${INHIBIT_OUT}-client-protocol.h ${INHIBIT_OUT}-protocol.c)
+    target_include_directories(vindauga_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/protocols)
     # RdpRenderNode uses QRhi/QSGRenderNode directly for partial GPU texture uploads;
     # <rhi/qrhi.h> requires Qt6::GuiPrivate.
     target_link_libraries(vindauga_ui PUBLIC Qt6::GuiPrivate)
@@ -63,6 +84,7 @@ qt_add_qml_module(vindauga_ui
         qml/Main.qml
         qml/ConnectionsPage.qml
         qml/SessionPage.qml
+        qml/SessionToolbar.qml
         qml/SettingsPage.qml
         qml/UpdateBanner.qml
         qml/DButton.qml

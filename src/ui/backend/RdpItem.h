@@ -12,7 +12,9 @@
 
 #include "AadWebAuthenticator.h"
 #include "CertificateTrustDialog.h"
+#include "KeyboardCapture.h"
 #include "RdstlsCredentialDialog.h"
+#include "Rdp/KeyboardCaptureState.h"
 #include "Rdp/PressedInputTracker.h"
 #include "Rdp/RdpSession.h"
 
@@ -49,6 +51,16 @@ class RdpItem : public QQuickItem {
     // Set from QML (bound to AppController::preventSessionLockSeconds); applied to each
     // session created by connectToSession (see RdpSession::setPreventSessionLockSeconds).
     Q_PROPERTY(int preventSessionLockSeconds MEMBER m_preventSessionLockSeconds)
+    // Set from QML (bound to AppController::captureKeyboard). Whether the desktop's own
+    // shortcuts (Alt+Tab, the Windows key, ...) go to the session while it has focus.
+    // Takes effect immediately. Default false if RdpItem is instantiated without setting it.
+    Q_PROPERTY(bool captureKeyboard READ captureKeyboard WRITE setCaptureKeyboard NOTIFY
+                   captureKeyboardChanged)
+    // Whether the desktop's shortcuts currently go to the session, as far as the desktop has
+    // told us (see KeyboardCapture::isActive).
+    Q_PROPERTY(bool keyboardCaptured READ keyboardCaptured NOTIFY keyboardCapturedChanged)
+    // Whether minimizeWindow() does anything on this desktop.
+    Q_PROPERTY(bool canMinimize READ canMinimize CONSTANT)
     // Silent token source for every session created by connectToSession, as a QObject so
     // QML can bind it (AadTokenProvider is not a QObject; AuthManager is both). Typically
     // bound to AppController::auth. Objects that do not implement AadTokenProvider are
@@ -73,6 +85,21 @@ public:
 
     QString failureDetails() const { return m_failureDetails; }
 
+    bool captureKeyboard() const { return m_captureKeyboard; }
+    void setCaptureKeyboard(bool value);
+    bool keyboardCaptured() const { return m_keyboardCapture.isActive(); }
+    bool canMinimize() const;
+
+    // Toolbar actions. The window ones change a single state flag, so that a full-screen
+    // window is still full screen after being minimized and a maximized one is maximized
+    // again after full screen; QWindow::showMinimized() and friends replace all flags.
+    Q_INVOKABLE void toggleFullScreen();
+    Q_INVOKABLE void minimizeWindow();
+    // Same as pressing Ctrl+Alt+Enter. Asks again if capture is wanted but not in effect,
+    // e.g. after the desktop took its shortcuts back.
+    Q_INVOKABLE void toggleKeyboardCapture();
+    Q_INVOKABLE void sendCtrlAltDel();
+
     // Optional silent token source handed to every session created by connectToSession
     // (see RdpSession::setAadTokenProvider). Not owned; nullptr (default) disables it.
     void setAadTokenProvider(AadTokenProvider* provider);
@@ -94,6 +121,12 @@ signals:
     void sessionReconnecting(const QString& what, int attempt, int maxAttempts);
     void aadTokenProviderChanged();
     void failureDetailsChanged();
+    void captureKeyboardChanged();
+    void keyboardCapturedChanged();
+    // For telling the user how to switch: emitted when capture first takes effect in a
+    // session and whenever Ctrl+Alt+Enter turns it off or on, not when it merely follows
+    // focus.
+    void keyboardCaptureAnnounced(bool captured);
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;
@@ -147,6 +180,21 @@ private:
     // geometry has been unchanged for the timer interval (see the constructor).
     QTimer m_resizeDebounceTimer;
     QSizeF m_pendingResizeSize;
+
+    // Starts or stops m_keyboardCapture to match m_captureState. Call after every change to
+    // the latter.
+    void updateKeyboardCapture();
+    // Capture took effect or ended.
+    void onKeyboardCaptureChanged();
+
+    bool m_captureKeyboard = false;
+    KeyboardCaptureState m_captureState;
+    KeyboardCapture m_keyboardCapture;
+    // Cleared when the next capture to take effect should be announced.
+    bool m_captureAnnounced = false;
+    // Scan code of the Enter key that switched capture, until it is released: the session
+    // never saw it go down, so it must not see it repeat or come up either. 0 = none.
+    quint32 m_captureShortcutKey = 0;
 
     PressedInputTracker m_pressedInput;
     // Last pointer position on the remote desktop, used to place button releases sent by

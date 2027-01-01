@@ -23,6 +23,7 @@ constexpr auto kPreferredVaapiDeviceKey = "preferredVaapiDevice";
 constexpr auto kFrameBufferMsKey = "frameBufferMs";
 constexpr auto kAppearanceKey = "appearance";
 constexpr auto kPreventSessionLockSecondsKey = "preventSessionLockSeconds";
+constexpr auto kCaptureKeyboardKey = "captureKeyboard";
 constexpr auto kFeedDiscoveryUrlKey = "feedDiscoveryUrl";
 constexpr auto kSignInUserAgentKey = "signInUserAgent";
 
@@ -120,6 +121,19 @@ void AppSettings::setPreventSessionLockSeconds(int value) {
     QSettings settings(m_path, QSettings::IniFormat);
     settings.setValue(kPreventSessionLockSecondsKey, value);
     emit preventSessionLockSecondsChanged();
+}
+
+bool AppSettings::captureKeyboard() const {
+    QSettings settings(m_path, QSettings::IniFormat);
+    return settings.value(kCaptureKeyboardKey, false).toBool();
+}
+
+void AppSettings::setCaptureKeyboard(bool value) {
+    if (value == captureKeyboard())
+        return;
+    QSettings settings(m_path, QSettings::IniFormat);
+    settings.setValue(kCaptureKeyboardKey, value);
+    emit captureKeyboardChanged();
 }
 
 QString AppSettings::feedDiscoveryUrl() const {

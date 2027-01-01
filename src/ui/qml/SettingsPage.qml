@@ -319,6 +319,14 @@ Page {
                     title: qsTr("Session")
 
                     SettingsRow {
+                        title: qsTr("Send system shortcuts to the session")
+                        description: qsTr("Alt+Tab, the Windows key and similar shortcuts act inside the remote desktop while it has focus. Press Ctrl+Alt+Enter during a session to release or recapture the keyboard. Some desktops keep a few shortcuts for themselves.")
+                        DSwitch {
+                            checked: app.captureKeyboard
+                            onClicked: app.captureKeyboard = checked
+                        }
+                    }
+                    SettingsRow {
                         title: qsTr("Keep session awake")
                         description: qsTr("Sends an invisible mouse movement after this many seconds without input, so the gateway's idle timeout and the Windows lock screen don't kick in during a long read or a meeting. Applies to the next connection.")
                         SpinBox {

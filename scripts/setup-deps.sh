@@ -21,7 +21,7 @@ case "$os_id" in
     sudo apt install -y build-essential cmake ninja-build pkg-config \
                         freerdp3-dev freerdp3-x11 \
                         libgl1-mesa-dev libglvnd-dev libegl1-mesa-dev libglu1-mesa-dev \
-                        libxkbcommon-dev libxcb-cursor0
+                        libxkbcommon-dev libwayland-dev libxcb-cursor0
     echo
     echo "!! IMPORTANT: the apt Qt6 is too old (6.4); Vindauga needs Qt 6.9 or newer."
     echo "!! Install Qt 6.9 alongside it (if you have not already):"

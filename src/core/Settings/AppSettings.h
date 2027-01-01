@@ -51,6 +51,13 @@ public:
     int preventSessionLockSeconds() const;
     void setPreventSessionLockSeconds(int value);
 
+    // Whether the desktop's own shortcuts (Alt+Tab, the Windows key, ...) go to the remote
+    // session while it has focus; Ctrl+Alt+Enter then switches it off and on during a
+    // session. Default false, since it also takes the compositor's own shortcuts
+    // (workspace switching, for instance) away from the user.
+    bool captureKeyboard() const;
+    void setCaptureKeyboard(bool value);
+
     // Feed discovery endpoint. Empty (default) = FeedClient::defaultDiscoveryUrl(), the
     // public Azure cloud; sovereign clouds (Azure Government, China) use another host.
     QString feedDiscoveryUrl() const;
@@ -87,6 +94,7 @@ signals:
     void frameBufferMsChanged();
     void appearanceChanged();
     void preventSessionLockSecondsChanged();
+    void captureKeyboardChanged();
     void feedDiscoveryUrlChanged();
     void signInUserAgentChanged();
 

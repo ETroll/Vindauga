@@ -54,6 +54,8 @@ AppController::AppController(QObject* parent)
             &AppController::appearanceChanged);
     connect(m_settings.get(), &AppSettings::preventSessionLockSecondsChanged, this,
             &AppController::preventSessionLockSecondsChanged);
+    connect(m_settings.get(), &AppSettings::captureKeyboardChanged, this,
+            &AppController::captureKeyboardChanged);
     connect(m_settings.get(), &AppSettings::feedDiscoveryUrlChanged, this,
             &AppController::feedDiscoveryUrlChanged);
     connect(m_settings.get(), &AppSettings::signInUserAgentChanged, this, [this]() {
@@ -182,6 +184,14 @@ int AppController::preventSessionLockSeconds() const {
 
 void AppController::setPreventSessionLockSeconds(int value) {
     m_settings->setPreventSessionLockSeconds(value);
+}
+
+bool AppController::captureKeyboard() const {
+    return m_settings->captureKeyboard();
+}
+
+void AppController::setCaptureKeyboard(bool value) {
+    m_settings->setCaptureKeyboard(value);
 }
 
 QString AppController::feedDiscoveryUrl() const {

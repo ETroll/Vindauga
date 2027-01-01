@@ -77,11 +77,13 @@ This has been tested with Azure Virtual Desktop host pools. Windows 365 uses the
 - **Sign-in trouble?** The message under the header explains the Entra error in plain words and carries the `AADSTS` code for your IT department. `docs/feed-discovery.md` describes the whole flow.
 - **Connection failed?** The card shows FreeRDP's own error lines under the message; select and copy them into a bug report.
 - **Logs** are written to `~/.local/state/vindauga/vindauga.log`. Start the app from a terminal with `vindauga --log-terminal --log-level=debug` to see them live. Secrets are never logged.
+- **Session toolbar.** Move the mouse to the middle of the top edge during a session for full screen, minimize (where the desktop supports it), releasing the keyboard (when keyboard capture is on), Ctrl+Alt+Del and ending the session.
+- **System shortcuts.** Turn on keyboard capture under Settings → Session to send Alt+Tab, the Windows key and similar shortcuts to the remote desktop while it has focus (off by default). Press **Ctrl+Alt+Enter** to release the keyboard, and again to recapture it; switching to another window and back also recaptures it.
 - **Keyboard layout on X11.** If your X server advertises a keyboard variant that does not exist in the installed xkeyboard-config (for example `no(win)` instead of `no(winkeys)`), the embedded browser used for sign-in would crash. Vindauga detects this at startup, repairs the advertised layout and logs a warning telling you how to fix your system configuration permanently.
 
 ## Building from source
 
-Requirements: CMake 3.21+, Ninja, a C++20 compiler, Qt 6.9 or newer (Core, Network, Quick, QuickControls2, WebEngineQuick, ShaderTools), FreeRDP 3 development files, QtKeychain for Qt 6, libxkbcommon and libxcb development files.
+Requirements: CMake 3.21+, Ninja, a C++20 compiler, Qt 6.9 or newer (Core, Network, Quick, QuickControls2, WebEngineQuick, ShaderTools), FreeRDP 3 development files, QtKeychain for Qt 6, libxkbcommon, libxcb and libwayland development files.
 
 **Arch Linux**
 
@@ -97,7 +99,7 @@ ctest --preset debug
 Ubuntu's Qt is older than 6.9, so install Qt with [aqtinstall](https://github.com/miurahr/aqtinstall) and point CMake at it. QtKeychain must then be built against that Qt as well.
 
 ```bash
-sudo apt install cmake ninja-build pkg-config freerdp3-dev libgl1-mesa-dev libxkbcommon-dev libxcb1-dev libsecret-1-dev
+sudo apt install cmake ninja-build pkg-config freerdp3-dev libgl1-mesa-dev libxkbcommon-dev libxcb1-dev libwayland-dev libsecret-1-dev
 pip install --user aqtinstall
 aqt install-qt linux desktop 6.9.1 linux_gcc_64 -m qtwebengine qtwebchannel qtpositioning qtshadertools -O ~/Qt
 

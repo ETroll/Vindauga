@@ -36,6 +36,34 @@ public:
         return releases;
     }
 
+    struct KeyEvent {
+        quint32 nativeScanCode;
+        bool down;
+        bool operator==(const KeyEvent&) const = default;
+    };
+    // The events that press a key combination on the remote side (modifiers first, the key
+    // itself last) and leave every key the user is holding held afterwards, so that the
+    // tracker and the remote side still agree.
+    QList<KeyEvent> chord(const QList<quint32>& keys) const {
+        QList<KeyEvent> events;
+        if (keys.isEmpty())
+            return events;
+        const quint32 last = keys.constLast();
+        const bool lastHeld = m_keys.contains(last);
+        // The combination only counts when its last key goes down after the modifiers.
+        if (lastHeld)
+            events.append({last, false});
+        for (quint32 key : keys) {
+            if (key == last || !m_keys.contains(key))
+                events.append({key, true});
+        }
+        for (auto it = keys.crbegin(); it != keys.crend(); ++it) {
+            if (!m_keys.contains(*it))
+                events.append({*it, false});
+        }
+        return events;
+    }
+
     void clear() {
         m_keys.clear();
         m_buttons.clear();

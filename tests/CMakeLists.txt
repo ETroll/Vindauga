@@ -32,6 +32,14 @@ qt_add_executable(test_pressedinputtracker test_pressedinputtracker.cpp)
 target_link_libraries(test_pressedinputtracker PRIVATE vindauga_core Qt6::Test Qt6::Core)
 add_test(NAME pressedinputtracker COMMAND test_pressedinputtracker)
 
+qt_add_executable(test_keyboardcapturestate test_keyboardcapturestate.cpp)
+target_link_libraries(test_keyboardcapturestate PRIVATE vindauga_core Qt6::Test Qt6::Core)
+add_test(NAME keyboardcapturestate COMMAND test_keyboardcapturestate)
+
+qt_add_executable(test_desktopfeatures test_desktopfeatures.cpp)
+target_link_libraries(test_desktopfeatures PRIVATE vindauga_core Qt6::Test Qt6::Core)
+add_test(NAME desktopfeatures COMMAND test_desktopfeatures)
+
 qt_add_executable(test_logonidentity test_logonidentity.cpp)
 target_link_libraries(test_logonidentity PRIVATE vindauga_core Qt6::Test Qt6::Core)
 add_test(NAME logonidentity COMMAND test_logonidentity)
