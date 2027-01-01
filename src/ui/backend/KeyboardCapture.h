@@ -1,6 +1,8 @@
 #pragma once
 #include <QPointer>
 #include <QWindow>
+#include <functional>
+#include <utility>
 
 struct zwp_keyboard_shortcuts_inhibit_manager_v1;
 struct zwp_keyboard_shortcuts_inhibitor_v1;
@@ -23,16 +25,26 @@ public:
     KeyboardCapture(const KeyboardCapture&) = delete;
     KeyboardCapture& operator=(const KeyboardCapture&) = delete;
 
-    // Returns whether the request was made. False when the desktop has no support for it,
-    // in which case its shortcuts keep working as usual.
+    // Called whenever isActive() changes.
+    void setChangedCallback(std::function<void()> callback) { m_changed = std::move(callback); }
+
+    // Returns whether the request was made (or already stands). False when the desktop has
+    // no support for it, in which case its shortcuts keep working as usual.
     bool start(QWindow* window);
     void stop();
+    // Whether capture is in effect. On Wayland that is up to the compositor: it confirms a
+    // request some time after start(), and can take its shortcuts back at any point.
     bool isActive() const { return m_active; }
 
 private:
+    static void onInhibitorActive(void* data, zwp_keyboard_shortcuts_inhibitor_v1*);
+    static void onInhibitorInactive(void* data, zwp_keyboard_shortcuts_inhibitor_v1*);
+    void setActive(bool active);
     bool startWayland(QWindow* window);
     bool bindWaylandManager();
 
+    std::function<void()> m_changed;
+    bool m_requested = false; // between start() and stop()
     bool m_active = false;
     QPointer<QWindow> m_grabbedWindow; // non-Wayland only
     bool m_waylandManagerLookedUp = false;

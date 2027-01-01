@@ -13,7 +13,7 @@ namespace vindauga {
 
 namespace {
 
-// The capture currently in force. A second inhibitor for the same surface is a fatal
+// The capture currently requested. A second inhibitor for the same surface is a fatal
 // protocol error, and an RdpItem can outlive its page's removal by the length of a page
 // transition, so a new capture always ends the previous one first.
 KeyboardCapture* s_current = nullptr;
@@ -36,27 +36,35 @@ void onGlobalRemove(void*, wl_registry*, uint32_t) {}
 
 constexpr wl_registry_listener kRegistryListener = {onGlobal, onGlobalRemove};
 
-void onInhibitorActive(void*, zwp_keyboard_shortcuts_inhibitor_v1*) {
-    qCInfo(lcRdp) << "Keyboard capture: the desktop is passing its shortcuts to the session";
-}
-
-void onInhibitorInactive(void*, zwp_keyboard_shortcuts_inhibitor_v1*) {
-    qCInfo(lcRdp) << "Keyboard capture: the desktop has taken its shortcuts back";
-}
-
-constexpr zwp_keyboard_shortcuts_inhibitor_v1_listener kInhibitorListener = {onInhibitorActive,
-                                                                             onInhibitorInactive};
-
 } // namespace
 
+void KeyboardCapture::onInhibitorActive(void* data, zwp_keyboard_shortcuts_inhibitor_v1*) {
+    qCInfo(lcRdp) << "Keyboard capture: the desktop is passing its shortcuts to the session";
+    static_cast<KeyboardCapture*>(data)->setActive(true);
+}
+
+void KeyboardCapture::onInhibitorInactive(void* data, zwp_keyboard_shortcuts_inhibitor_v1*) {
+    qCInfo(lcRdp) << "Keyboard capture: the desktop has taken its shortcuts back";
+    static_cast<KeyboardCapture*>(data)->setActive(false);
+}
+
+void KeyboardCapture::setActive(bool active) {
+    if (active == m_active)
+        return;
+    m_active = active;
+    if (m_changed)
+        m_changed();
+}
+
 KeyboardCapture::~KeyboardCapture() {
+    m_changed = nullptr;
     stop();
     if (m_waylandManager && waylandApplication())
         zwp_keyboard_shortcuts_inhibit_manager_v1_destroy(m_waylandManager);
 }
 
 bool KeyboardCapture::start(QWindow* window) {
-    if (m_active)
+    if (m_requested)
         return true;
     if (!window)
         return false;
@@ -64,22 +72,26 @@ bool KeyboardCapture::start(QWindow* window) {
         s_current->stop();
 
     if (waylandApplication()) {
-        m_active = startWayland(window);
+        m_requested = startWayland(window);
     } else if (window->setKeyboardGrabEnabled(true)) {
         m_grabbedWindow = window;
-        m_active = true;
+        m_requested = true;
     }
-    if (m_active)
-        s_current = this;
-    else
+    if (!m_requested) {
         qCInfo(lcRdp) << "Keyboard capture is not available on this desktop";
-    return m_active;
+        return false;
+    }
+    s_current = this;
+    // A grab is in effect at once; on Wayland the inhibitor's events tell.
+    if (m_grabbedWindow)
+        setActive(true);
+    return true;
 }
 
 void KeyboardCapture::stop() {
-    if (!m_active)
+    if (!m_requested)
         return;
-    m_active = false;
+    m_requested = false;
     if (s_current == this)
         s_current = nullptr;
     if (m_grabbedWindow)
@@ -94,6 +106,7 @@ void KeyboardCapture::stop() {
         }
         m_waylandInhibitor = nullptr;
     }
+    setActive(false);
 }
 
 bool KeyboardCapture::startWayland(QWindow* window) {
@@ -107,8 +120,9 @@ bool KeyboardCapture::startWayland(QWindow* window) {
         m_waylandManager, surface, seat);
     if (!m_waylandInhibitor)
         return false;
-    zwp_keyboard_shortcuts_inhibitor_v1_add_listener(m_waylandInhibitor, &kInhibitorListener,
-                                                     nullptr);
+    static constexpr zwp_keyboard_shortcuts_inhibitor_v1_listener kInhibitorListener = {
+        onInhibitorActive, onInhibitorInactive};
+    zwp_keyboard_shortcuts_inhibitor_v1_add_listener(m_waylandInhibitor, &kInhibitorListener, this);
     wl_display_flush(app->display());
     return true;
 }

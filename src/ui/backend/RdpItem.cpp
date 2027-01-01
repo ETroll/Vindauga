@@ -11,8 +11,8 @@
 #include <QQuickWindow>
 #include <QWheelEvent>
 #include <algorithm>
-#include <iterator>
 
+#include "DesktopFeatures.h"
 #include "Logging.h"
 #include "RdpRenderNode.h"
 
@@ -45,9 +45,16 @@ RdpItem::RdpItem(QQuickItem* parent) : QQuickItem(parent) {
         m_captureState.setItemFocused(focused);
         updateKeyboardCapture();
     });
+    m_keyboardCapture.setChangedCallback([this]() { onKeyboardCaptureChanged(); });
 }
 
-RdpItem::~RdpItem() = default;
+RdpItem::~RdpItem() {
+    // ~QQuickItem can still take focus away from the item, and the members these handlers
+    // use are gone by then.
+    disconnect(this, &QQuickItem::activeFocusChanged, this, nullptr);
+    disconnect(m_windowActiveConnection);
+    m_keyboardCapture.setChangedCallback(nullptr);
+}
 
 void RdpItem::setAadTokenProvider(AadTokenProvider* provider) {
     m_aadTokenProvider = provider;
@@ -84,13 +91,11 @@ void RdpItem::updateKeyboardCapture() {
         m_keyboardCapture.start(window());
     else
         m_keyboardCapture.stop();
+}
 
-    const bool captured = m_keyboardCapture.isActive();
-    if (captured != m_keyboardCaptured) {
-        m_keyboardCaptured = captured;
-        emit keyboardCapturedChanged();
-    }
-    if (captured && !m_captureAnnounced) {
+void RdpItem::onKeyboardCaptureChanged() {
+    emit keyboardCapturedChanged();
+    if (keyboardCaptured() && !m_captureAnnounced) {
         m_captureAnnounced = true;
         emit keyboardCaptureAnnounced(true);
     }
@@ -101,9 +106,22 @@ void RdpItem::toggleKeyboardCapture() {
         return;
     // Keys held for the shortcut are down in the session too; let go of them there.
     releaseHeldInput();
-    m_captureState.toggle();
+    if (m_captureState.wantsCapture() && !keyboardCaptured()) {
+        // The desktop has not granted capture, or has taken it back. There is nothing to
+        // release, so the user means to capture: make a new request.
+        m_keyboardCapture.stop();
+    } else {
+        m_captureState.toggle();
+    }
+    // Turning capture on is announced once the desktop confirms it.
+    m_captureAnnounced = false;
     updateKeyboardCapture();
-    emit keyboardCaptureAnnounced(m_keyboardCaptured);
+    if (!m_captureState.wantsCapture())
+        emit keyboardCaptureAnnounced(false);
+}
+
+bool RdpItem::canMinimize() const {
+    return desktopSupportsMinimize(qEnvironmentVariable("XDG_CURRENT_DESKTOP"));
 }
 
 void RdpItem::toggleFullScreen() {
@@ -120,14 +138,12 @@ void RdpItem::sendCtrlAltDel() {
     if (!m_session || !m_connected)
         return;
     // X11 keycodes, as RdpSession::sendKeyEvent expects: left Ctrl, left Alt, Delete.
-    static constexpr quint32 kKeys[] = {37, 64, 119};
+    const QList<PressedInputTracker::KeyEvent> events = m_pressedInput.chord({37, 64, 119});
     QMetaObject::invokeMethod(
         m_session.get(),
-        [session = m_session.get()]() {
-            for (quint32 key : kKeys)
-                session->sendKeyEvent(key, true, false);
-            for (auto it = std::rbegin(kKeys); it != std::rend(kKeys); ++it)
-                session->sendKeyEvent(*it, false, false);
+        [session = m_session.get(), events]() {
+            for (const auto& event : events)
+                session->sendKeyEvent(event.nativeScanCode, event.down, false);
         },
         Qt::QueuedConnection);
     m_session->requestWakeUp();

@@ -52,8 +52,9 @@ public:
     void setPreventSessionLockSeconds(int value);
 
     // Whether the desktop's own shortcuts (Alt+Tab, the Windows key, ...) go to the remote
-    // session while it has focus. Default true, as in other remote desktop clients;
-    // Ctrl+Alt+Enter switches it off and on during a session.
+    // session while it has focus; Ctrl+Alt+Enter then switches it off and on during a
+    // session. Default false, since it also takes the compositor's own shortcuts
+    // (workspace switching, for instance) away from the user.
     bool captureKeyboard() const;
     void setCaptureKeyboard(bool value);
 

@@ -10,6 +10,7 @@ Item {
     // Whether "Release keyboard" is offered at all, and which way it currently switches.
     property bool keyboardCaptureEnabled: false
     property bool keyboardCaptured: false
+    property bool minimizeAvailable: true
     property bool revealed: false
 
     signal fullScreenRequested()
@@ -86,6 +87,7 @@ Item {
         }
         ToolButton {
             compact: buttons.compact
+            visible: toolbar.minimizeAvailable
             label: qsTr("Minimize")
             iconPath: "M5 18h14"
             onClicked: {
@@ -123,6 +125,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(280, parent.width)
         height: 14
+        acceptedButtons: Qt.AllButtons
         hoverEnabled: true
         onEntered: toolbar.revealed = true
         onExited: hideTimer.restart()
@@ -142,8 +145,12 @@ Item {
             NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
         }
 
-        // Keeps clicks between the buttons from reaching the session.
-        MouseArea { anchors.fill: parent }
+        // Keeps clicks between the buttons, and right and middle clicks on them, from
+        // reaching the session.
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+        }
 
         Buttons {
             id: row

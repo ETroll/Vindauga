@@ -125,7 +125,7 @@ void AppSettings::setPreventSessionLockSeconds(int value) {
 
 bool AppSettings::captureKeyboard() const {
     QSettings settings(m_path, QSettings::IniFormat);
-    return settings.value(kCaptureKeyboardKey, true).toBool();
+    return settings.value(kCaptureKeyboardKey, false).toBool();
 }
 
 void AppSettings::setCaptureKeyboard(bool value) {

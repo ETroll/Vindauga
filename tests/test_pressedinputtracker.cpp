@@ -60,6 +60,30 @@ private slots:
         QVERIFY(releases.keys.isEmpty());
     }
 
+    void chordPressesAndReleasesEveryKey() {
+        using Events = QList<PressedInputTracker::KeyEvent>;
+        const PressedInputTracker tracker;
+        QCOMPARE(tracker.chord({37, 64, 119}), (Events{{37, true},
+                                                       {64, true},
+                                                       {119, true},
+                                                       {119, false},
+                                                       {64, false},
+                                                       {37, false}}));
+    }
+
+    void chordLeavesHeldKeysHeld() {
+        using Events = QList<PressedInputTracker::KeyEvent>;
+        PressedInputTracker tracker;
+        tracker.keyDown(37);
+        QCOMPARE(tracker.chord({37, 64, 119}),
+                 (Events{{64, true}, {119, true}, {119, false}, {64, false}}));
+        // A held last key has to go down again to count, and then stays down.
+        tracker.keyDown(119);
+        QCOMPARE(tracker.chord({37, 64, 119}),
+                 (Events{{119, false}, {64, true}, {119, true}, {64, false}}));
+        QCOMPARE(tracker.takeAll().keys.size(), 2);
+    }
+
     void clearDropsHeldInputWithoutReturningIt() {
         PressedInputTracker tracker;
         tracker.keyDown(0x1E);

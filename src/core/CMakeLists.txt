@@ -1,5 +1,6 @@
 # Core logic: no Qt Quick/GUI dependency.
 set(VINDAUGA_CORE_SOURCES
+    DesktopFeatures.h
     Logging.h
     Logging.cpp
     Result.h

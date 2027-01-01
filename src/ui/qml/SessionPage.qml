@@ -120,6 +120,7 @@ Page {
         fullScreen: page.Window.visibility === Window.FullScreen
         keyboardCaptureEnabled: app.captureKeyboard
         keyboardCaptured: rdpItem.keyboardCaptured
+        minimizeAvailable: rdpItem.canMinimize
         onFullScreenRequested: {
             page.enteredFullScreen = !fullScreen
             rdpItem.toggleFullScreen()
